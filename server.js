@@ -27,12 +27,12 @@ app.post('/request-code', async (req, res) => {
   try {
     const { userId, secret } = req.body
 
-    if (secret !== process.env.PAIR_SECRET) {
-      return res.status(401).json({ error: 'Unauthorized' })
-    }
-
     if (!userId) {
       return res.status(400).json({ error: 'userId required' })
+    }
+
+    if (secret !== process.env.PAIR_SECRET) {
+      return res.status(401).json({ error: 'Unauthorized' })
     }
 
     const code = await requestPairingCode(userId)
@@ -52,12 +52,12 @@ app.post('/unpair', async (req, res) => {
   try {
     const { userId, secret } = req.body
 
-    if (secret !== process.env.PAIR_SECRET) {
-      return res.status(401).json({ error: 'Unauthorized' })
-    }
-
     if (!userId) {
       return res.status(400).json({ error: 'userId required' })
+    }
+
+    if (secret !== process.env.PAIR_SECRET) {
+      return res.status(401).json({ error: 'Unauthorized' })
     }
 
     await saveSession(userId, {
