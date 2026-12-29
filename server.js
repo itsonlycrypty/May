@@ -27,7 +27,10 @@ app.post('/api/login', async (req, res) => {
     const { username, password } = req.body
 
     if (!username || !password) {
-      return res.status(400).json({ error: 'Username and password required' })
+      return res.status(400).json({
+        success: false,
+        error: 'Username and password required'
+      })
     }
 
     if (
@@ -40,10 +43,17 @@ app.post('/api/login', async (req, res) => {
       })
     }
 
-    return res.status(401).json({ error: 'Invalid username or password' })
+    return res.status(401).json({
+      success: false,
+      error: 'Invalid username or password'
+    })
 
   } catch (err) {
-    return res.status(500).json({ error: err.message })
+    console.error('Login error:', err)
+    return res.status(500).json({
+      success: false,
+      error: err.message
+    })
   }
 })
 
@@ -52,21 +62,30 @@ app.post('/api/request-code', async (req, res) => {
     let { phoneNumber } = req.body
 
     if (!phoneNumber) {
-      return res.status(400).json({ error: 'Phone number required' })
+      return res.status(400).json({
+        success: false,
+        error: 'Phone number required'
+      })
     }
 
     phoneNumber = String(phoneNumber).replace(/[^0-9]/g, '')
 
     if (phoneNumber.length < 10) {
-      return res.status(400).json({ error: 'Enter a valid phone number' })
+      return res.status(400).json({
+        success: false,
+        error: 'Enter a valid phone number'
+      })
     }
 
-    console.log('Requesting real pairing code for:', phoneNumber)
+    console.log('Requesting pairing code for:', phoneNumber)
 
     const code = await requestPairingCode(phoneNumber)
 
     if (!code) {
-      return res.status(500).json({ error: 'WhatsApp did not return a code' })
+      return res.status(500).json({
+        success: false,
+        error: 'WhatsApp did not return a pairing code'
+      })
     }
 
     return res.json({
@@ -77,17 +96,38 @@ app.post('/api/request-code', async (req, res) => {
 
   } catch (err) {
     console.error('Pairing error:', err)
-    return res.status(400).json({ error: err.message })
+    return res.status(400).json({
+      success: false,
+      error: err.message
+    })
   }
 })
 
 const PORT = process.env.PORT || 8080
 const HOST = '0.0.0.0'
 
-app.listen(PORT, HOST, () => {
+const server = app.listen(PORT, HOST, () => {
   console.log(`May running on http://${HOST}:${PORT}`)
+})
 
-  startMay('main').catch((err) => {
+startMay('main')
+  .then(() => {
+    console.log('May bot started successfully')
+  })
+  .catch((err) => {
     console.error('May failed to start:', err)
+  })
+
+process.on('SIGTERM', () => {
+  console.log('SIGTERM received, shutting down')
+  server.close(() => {
+    process.exit(0)
+  })
+})
+
+process.on('SIGINT', () => {
+  console.log('SIGINT received, shutting down')
+  server.close(() => {
+    process.exit(0)
   })
 })
