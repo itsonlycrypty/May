@@ -33,21 +33,28 @@
       loginBtn.textContent = "Checking...";
 
       try {
-        const res = await fetch("/health");
-
-        if (!res.ok) {
-          throw new Error("Server connection failed");
-        }
+        const res = await fetch("/login", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json"
+          },
+          body: JSON.stringify({
+            username: usernameInput.value.trim(),
+            password: passwordInput.value.trim()
+          })
+        });
 
         const data = await res.json();
 
-        if (data.status !== "May is running") {
-          throw new Error("Server connection failed");
+        if (!res.ok || !data.success) {
+          throw new Error(data.error || "Invalid login");
         }
 
-        window.location.href = "/";
+        localStorage.setItem("may_auth", "true");
+        window.location.href = "/pairing.html";
+
       } catch (err) {
-        errorDiv.textContent = "Server connection failed";
+        errorDiv.textContent = err.message || "Server connection failed";
         errorDiv.style.display = "block";
       } finally {
         loginBtn.disabled = false;
