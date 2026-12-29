@@ -53,6 +53,7 @@ app.post("/pair", async (req, res) => {
     const code = await startMay(number);
 
     return res.json({ code });
+
   } catch (err) {
     console.error("Pair error:", err);
     return res.status(500).json({ error: err.message });
