@@ -1,138 +1,138 @@
 import makeWASocket, {
-  useMultiFileAuthState,
-  DisconnectReason
-} from 'baileys'
-import { askMay } from './ai.js'
-import { confirmPairing } from './pairManager.js'
-import { getSession, saveSession } from './database.js'
-import { handleFeature } from './features.js'
+  DisconnectReason,
+  useMultiFileAuthState
+} from '@whiskeysockets/baileys'
+import pino from 'pino'
+import fs from 'fs'
+import path from 'path'
 
-const activeSessions = new Map()
+const sessionsDir = './sessions'
 
-export async function startMay(userId) {
-  if (activeSessions.has(userId)) return activeSessions.get(userId)
+if (!fs.existsSync(sessionsDir)) {
+  fs.mkdirSync(sessionsDir, { recursive: true })
+}
 
-  const { state, saveCreds } = await useMultiFileAuthState(`./sessions/${userId}`)
+let sock = null
+let isStarting = false
 
-  const sock = makeWASocket({
-    auth: state,
-    printQRInTerminal: false
-  })
+export async function startMay(sessionId = 'main') {
+  if (isStarting) {
+    console.log('May is already starting')
+    return
+  }
 
-  activeSessions.set(userId, sock)
+  if (sock) {
+    console.log('May socket already exists')
+    return
+  }
 
-  sock.ev.on('connection.update', async (update) => {
-    const { connection, lastDisconnect } = update
+  isStarting = true
 
-    if (connection === 'close') {
-      const shouldReconnect =
-        lastDisconnect?.error?.output?.statusCode !== DisconnectReason.loggedOut
+  try {
+    const authFolder = path.join(sessionsDir, sessionId)
 
-      if (shouldReconnect) {
-        startMay(userId)
-      } else {
-        await saveSession(userId, {
-          paired: false,
-          authorized: false,
-          disconnectedAt: Date.now()
-        })
+    const { state, saveCreds } = await useMultiFileAuthState(authFolder)
 
-        activeSessions.delete(userId)
+    sock = makeWASocket({
+      auth: state,
+      logger: pino({ level: 'silent' }),
+      printQRInTerminal: false,
+      browser: ['May', 'Chrome', '1.0.0']
+    })
+
+    sock.ev.on('creds.update', saveCreds)
+
+    sock.ev.on('connection.update', async (update) => {
+      const { connection, lastDisconnect } = update
+
+      if (connection === 'close') {
+        const reason = lastDisconnect?.error?.output?.statusCode
+
+        console.log('May disconnected. Reason:', reason)
+
+        sock = null
+        isStarting = false
+
+        if (reason !== DisconnectReason.loggedOut) {
+          setTimeout(() => {
+            startMay(sessionId).catch(console.error)
+          }, 5000)
+        }
       }
-    }
 
-    if (connection === 'open') {
-      console.log(`May connected for ${userId}`)
+      if (connection === 'open') {
+        console.log('May connected to WhatsApp')
+      }
+    })
 
-      await saveSession(userId, {
-        paired: true,
-        authorized: false,
-        female: true,
-        createdBy: 'Crypty',
-        connectedAt: Date.now()
-      })
-    }
-  })
-
-  sock.ev.on('creds.update', saveCreds)
-
-  sock.ev.on('messages.upsert', async ({ messages }) => {
-    const msg = messages[0]
-    if (!msg.message) return
-
-    const text =
-      msg.message.conversation ||
-      msg.message.extendedTextMessage?.text ||
-      ''
-
-    const from = msg.key.remoteJid
-    const prefix = process.env.PREFIX || '>'
-    const trimmed = text.trim()
-
-    if (/^\d{6}$/.test(trimmed)) {
+    sock.ev.on('messages.upsert', async ({ messages }) => {
       try {
-        const record = await confirmPairing(trimmed)
+        const msg = messages[0]
 
-        await saveSession(record.userId, {
-          paired: true,
-          authorized: false,
-          female: true,
-          createdBy: 'Crypty',
-          pairedAt: Date.now()
-        })
+        if (!msg || msg.key.fromMe) return
 
-        await startMay(record.userId)
+        const remoteJid = msg.key.remoteJid
+        const text = msg.message?.conversation ||
+          msg.message?.extendedTextMessage?.text ||
+          ''
 
-        await sock.sendMessage(from, {
-          text: 'Paired successfully! I am May, created by Crypty. Chat with me using >'
-        })
-      } catch {
-        await sock.sendMessage(from, {
-          text: 'Invalid or expired pairing code.'
-        })
+        console.log('Received:', text, 'from', remoteJid)
+
+        // Basic May response
+        if (text.toLowerCase() === 'hi' || text.toLowerCase() === 'hello') {
+          await sock.sendMessage(remoteJid, {
+            text: 'Hello, I am May. Created by Crypty.'
+          })
+        }
+
+      } catch (err) {
+        console.error('Message handler error:', err)
       }
+    })
 
-      return
+    console.log('May started')
+
+  } catch (err) {
+    console.error('Failed to start May:', err)
+    sock = null
+  } finally {
+    isStarting = false
+  }
+}
+
+// This is what pairManager calls
+export async function getPairingCode(phoneNumber) {
+  try {
+    if (!phoneNumber) {
+      throw new Error('Phone number required')
     }
 
-    if (trimmed.toLowerCase() === 'unpair') {
-      await saveSession(from, {
-        paired: false,
-        authorized: false,
-        unpairAt: Date.now()
-      })
-
-      await sock.sendMessage(from, {
-        text: 'Unpaired. May’s access has been removed.'
-      })
-
-      return
+    // Start socket first if not running
+    if (!sock) {
+      await startMay('main')
     }
 
-    if (!trimmed.startsWith(prefix)) return
-
-    const clean = trimmed.replace(prefix, '').trim()
-
-    if (!clean) {
-      await sock.sendMessage(from, {
-        text: 'Yes? Type: > May how are you?'
-      })
-      return
+    if (!sock) {
+      throw new Error('May socket is not ready')
     }
 
-    await sock.sendMessage(from, { text: 'May is thinking...' })
+    console.log('Requesting real pairing code from WhatsApp for:', phoneNumber)
 
-    const featureReply = await handleFeature(clean, from)
+    // Baileys real request
+    const code = await sock.requestPairingCode(phoneNumber)
 
-    if (featureReply) {
-      await sock.sendMessage(from, { text: featureReply })
-      return
+    if (!code) {
+      throw new Error('WhatsApp returned empty code')
     }
 
-    const reply = await askMay(clean, from)
+    return code
 
-    await sock.sendMessage(from, { text: reply })
-  })
+  } catch (err) {
+    console.error('getPairingCode error:', err)
+    throw err
+  }
+}
 
+export function getSocket() {
   return sock
 }
