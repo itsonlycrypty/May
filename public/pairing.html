@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>MAY | Pairing</title>
+<style>
+  * {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+    font-family: 'Segoe UI', Arial, sans-serif;
+  }
+
+  body {
+    min-height: 100vh;
+    background: #0a0a0f;
+    color: #fff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+  }
+
+  .pair-card {
+    width: 100%;
+    max-width: 460px;
+    background: #12121a;
+    border: 1px solid #26263a;
+    border-radius: 18px;
+    padding: 45px 35px;
+    box-shadow: 0 25px 60px rgba(0,0,0,0.5);
+  }
+
+  .brand {
+    text-align: center;
+    margin-bottom: 35px;
+  }
+
+  .brand h1 {
+    font-size: 40px;
+    letter-spacing: 4px;
+  }
+
+  .brand p {
+    margin-top: 8px;
+    color: #9a9ab0;
+    font-size: 15px;
+  }
+
+  .row {
+    display: flex;
+    gap: 12px;
+  }
+
+  .form-group {
+    margin-bottom: 22px;
+    flex: 1;
+  }
+
+  label {
+    display: block;
+    margin-bottom: 9px;
+    color: #c7c7d9;
+    font-size: 14px;
+  }
+
+  input, select {
+    width: 100%;
+    padding: 15px 16px;
+    border-radius: 12px;
+    border: 1px solid #2c2c42;
+    background: #0e0e16;
+    color: #fff;
+    font-size: 15px;
+    outline: none;
+  }
+
+  input:focus, select:focus {
+    border-color: #7c3aed;
+    box-shadow: 0 0 0 3px rgba(124,58,237,0.18);
+  }
+
+  .generate-btn {
+    width: 100%;
+    padding: 16px;
+    border: none;
+    border-radius: 12px;
+    background: linear-gradient(135deg, #7c3aed, #5b21b6);
+    color: #fff;
+    font-size: 16px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .generate-btn:hover { opacity: 0.95; }
+
+  .result {
+    margin-top: 28px;
+    display: none;
+    text-align: center;
+    padding: 25px;
+    background: #0e0e16;
+    border: 1px solid #2c2c42;
+    border-radius: 14px;
+  }
+
+  .result p {
+    color: #9a9ab0;
+    font-size: 14px;
+    margin-bottom: 12px;
+  }
+
+  .code {
+    font-size: 38px;
+    letter-spacing: 6px;
+    font-weight: 700;
+    color: #a78bfa;
+    margin-bottom: 18px;
+  }
+
+  .copy-btn {
+    padding: 12px 28px;
+    border: 1px solid #7c3aed;
+    background: transparent;
+    color: #c4b5fd;
+    border-radius: 10px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .copy-btn:hover {
+    background: rgba(124,58,237,0.15);
+  }
+
+  .msg {
+    margin-top: 16px;
+    text-align: center;
+    font-size: 14px;
+    min-height: 20px;
+  }
+
+  .error { color: #f87171; }
+  .success { color: #34d399; }
+</style>
+</head>
+<body>
+
+  <div class="pair-card">
+    <div class="brand">
+      <h1>MAY</h1>
+      <p>WhatsApp Pairing</p>
+    </div>
+
+    <form id="pairForm">
+      <div class="row">
+        <div class="form-group" style="max-width: 130px;">
+          <label for="countryCode">Code</label>
+          <select id="countryCode">
+            <option value="+234">+234</option>
+            <option value="+233">+233</option>
+            <option value="+27">+27</option>
+            <option value="+254">+254</option>
+            <option value="+1">+1</option>
+            <option value="+44">+44</option>
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label for="phone">Phone Number</label>
+          <input type="tel" id="phone" placeholder="8012345678" required />
+        </div>
+      </div>
+
+      <button type="submit" class="generate-btn">Generate Pairing Code</button>
+
+      <div id="message" class="msg"></div>
+
+      <div id="result" class="result">
+        <p>Your 8-digit pairing code</p>
+        <div id="code" class="code"></div>
+        <button type="button" class="copy-btn" id="copyBtn">Copy Code</button>
+      </div>
+    </form>
+  </div>
+
+<script>
+  if (sessionStorage.getItem('may_auth') !== 'true') {
+    window.location.href = '/login.html'
+  }
+
+  const form = document.getElementById('pairForm')
+  const message = document.getElementById('message')
+  const result = document.getElementById('result')
+  const codeEl = document.getElementById('code')
+  const copyBtn = document.getElementById('copyBtn')
+
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault()
+
+    const countryCode = document.getElementById('countryCode').value
+    const phone = document.getElementById('phone').value.trim()
+
+    const fullNumber = countryCode + phone
+
+    message.textContent = 'Requesting from WhatsApp...'
+    message.className = 'msg'
+    result.style.display = 'none'
+
+    try {
+      const res = await fetch('/api/request-code', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ phoneNumber: fullNumber })
+      })
+
+      const data = await res.json()
+
+      if (!res.ok || !data.success) {
+        message.textContent = data.error || 'Failed to generate code'
+        message.className = 'msg error'
+        return
+      }
+
+      codeEl.textContent = data.code
+      result.style.display = 'block'
+      message.textContent = 'Code generated successfully'
+      message.className = 'msg success'
+
+    } catch (err) {
+      message.textContent = 'Server connection failed'
+      message.className = 'msg error'
+    }
+  })
+
+  copyBtn.addEventListener('click', async () => {
+    const code = codeEl.textContent.trim()
+    await navigator.clipboard.writeText(code)
+    copyBtn.textContent = 'Copied'
+    setTimeout(() => copyBtn.textContent = 'Copy Code', 1500)
+  })
+</script>
+
+</body>
+</html>
