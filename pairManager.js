@@ -1,72 +1,45 @@
-import { getPairingCode } from './bot.js'
+const { default: makeWASocket, DisconnectReason } = require("@whiskeysockets/baileys");
 
-// Store active pairing requests
-const activeRequests = new Map()
+async function startMay(number) {
+  return new Promise(async (resolve, reject) => {
+    try {
+      const sock = makeWASocket({
+        auth: undefined,
+        printQRInTerminal: false,
+        browser: ["May", "Chrome", "1.0"]
+      });
 
-export async function requestPairingCode(phoneNumber) {
-  try {
-    if (!phoneNumber) {
-      throw new Error('Phone number is required')
+      let pairingDone = false;
+
+      sock.ev.on("connection.update", async (update) => {
+        const { connection, lastDisconnect } = update;
+
+        if (connection === "close") {
+          const reason = lastDisconnect?.error?.output?.statusCode;
+          console.log("May disconnected. Reason:", reason);
+
+          if (reason !== DisconnectReason.loggedOut) {
+            setTimeout(() => {
+              startMay(number).catch(() => {});
+            }, 3000);
+          }
+        }
+
+        if (connection === "open") {
+          console.log("May connected!");
+        }
+      });
+
+      const code = await sock.requestPairingCode(number);
+      pairingDone = true;
+      console.log("Pairing code:", code);
+      resolve(code);
+
+    } catch (err) {
+      console.error("PairManager error:", err);
+      reject(err);
     }
-
-    // Clean number
-    const cleanNumber = String(phoneNumber).replace(/[^0-9]/g, '')
-
-    if (cleanNumber.length < 10) {
-      throw new Error('Invalid phone number')
-    }
-
-    console.log('PairManager: requesting code for', cleanNumber)
-
-    // Prevent duplicate request
-    if (activeRequests.has(cleanNumber)) {
-      const existing = activeRequests.get(cleanNumber)
-
-      if (Date.now() - existing.time < 60000) {
-        throw new Error('Please wait before requesting another code')
-      }
-    }
-
-    activeRequests.set(cleanNumber, {
-      time: Date.now(),
-      status: 'pending'
-    })
-
-    // Call Baileys from bot.js
-    const code = await getPairingCode(cleanNumber)
-
-    if (!code) {
-      activeRequests.delete(cleanNumber)
-      throw new Error('WhatsApp did not return a pairing code')
-    }
-
-    // Ensure it is 8 digits
-    const finalCode = String(code).replace(/\s/g, '')
-
-    if (finalCode.length !== 8) {
-      console.warn('Returned code is not 8 digits:', finalCode)
-    }
-
-    activeRequests.set(cleanNumber, {
-      time: Date.now(),
-      status: 'success',
-      code: finalCode
-    })
-
-    // Auto clear after 2 minutes
-    setTimeout(() => {
-      activeRequests.delete(cleanNumber)
-    }, 120000)
-
-    return finalCode
-
-  } catch (error) {
-    console.error('PairManager error:', error)
-    throw error
-  }
+  });
 }
 
-export function clearPairing(phoneNumber) {
-  const cleanNumber = String(phoneNumber).replace(/[^0-9]/g, '')
-  activeRequests.delete(cleanNumber)
-}
+module.exports = { startMay };
