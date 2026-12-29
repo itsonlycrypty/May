@@ -2,6 +2,7 @@ app = "may-mgqkwa"
 primary_region = "hkg"
 
 [build]
+  dockerfile = "Dockerfile"
 
 [http_service]
   internal_port = 8080
