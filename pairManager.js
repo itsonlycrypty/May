@@ -6,8 +6,14 @@ const {
 
 const path = require("path");
 
+const activeSessions = {};
+
 async function startMay(number) {
   try {
+    if (activeSessions[number]) {
+      return activeSessions[number];
+    }
+
     const authFolder = path.join(__dirname, "auth", number);
 
     const { state, saveCreds } = await useMultiFileAuthState(authFolder);
@@ -15,8 +21,12 @@ async function startMay(number) {
     const sock = makeWASocket({
       auth: state,
       printQRInTerminal: false,
-      browser: ["May", "Chrome", "1.0"]
+      browser: ["May", "Chrome", "1.0"],
+      connectTimeoutMs: 60000,
+      keepAliveIntervalMs: 30000
     });
+
+    activeSessions[number] = sock;
 
     sock.ev.on("creds.update", saveCreds);
 
@@ -27,12 +37,14 @@ async function startMay(number) {
         const reason = lastDisconnect?.error?.output?.statusCode;
         console.log("May disconnected. Reason:", reason);
 
+        delete activeSessions[number];
+
         if (reason !== DisconnectReason.loggedOut) {
           setTimeout(() => {
             startMay(number).catch((err) => {
               console.error("Restart error:", err);
             });
-          }, 3000);
+          }, 5000);
         }
       }
 
