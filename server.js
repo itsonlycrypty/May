@@ -3,7 +3,6 @@ import cors from 'cors'
 import 'dotenv/config'
 import { startMay } from './bot.js'
 import { requestPairingCode } from './pairManager.js'
-import { saveSession } from './database.js'
 
 const app = express()
 
@@ -12,7 +11,7 @@ app.use(express.json())
 app.use(express.static('public'))
 
 app.get('/', (req, res) => {
-  res.sendFile('index.html', { root: 'public' })
+  res.redirect('/login.html')
 })
 
 app.get('/health', (req, res) => {
@@ -23,56 +22,62 @@ app.get('/health', (req, res) => {
   })
 })
 
-app.post('/request-code', async (req, res) => {
+app.post('/api/login', async (req, res) => {
   try {
-    const { userId, secret } = req.body
+    const { username, password } = req.body
 
-    if (!userId) {
-      return res.status(400).json({ error: 'userId required' })
+    if (!username || !password) {
+      return res.status(400).json({ error: 'Username and password required' })
     }
 
-    if (secret !== process.env.PAIR_SECRET) {
-      return res.status(401).json({ error: 'Unauthorized' })
+    if (
+      username === process.env.ADMIN_USER &&
+      password === process.env.ADMIN_PASS
+    ) {
+      return res.json({
+        success: true,
+        message: 'Login successful'
+      })
     }
 
-    const code = await requestPairingCode(userId)
+    return res.status(401).json({ error: 'Invalid username or password' })
 
-    res.json({
-      success: true,
-      code,
-      message: 'Send this 6-digit code to WhatsApp to pair May'
-    })
   } catch (err) {
-    console.error('Request code error:', err)
-    res.status(400).json({ error: err.message })
+    return res.status(500).json({ error: err.message })
   }
 })
 
-app.post('/unpair', async (req, res) => {
+app.post('/api/request-code', async (req, res) => {
   try {
-    const { userId, secret } = req.body
+    let { phoneNumber } = req.body
 
-    if (!userId) {
-      return res.status(400).json({ error: 'userId required' })
+    if (!phoneNumber) {
+      return res.status(400).json({ error: 'Phone number required' })
     }
 
-    if (secret !== process.env.PAIR_SECRET) {
-      return res.status(401).json({ error: 'Unauthorized' })
+    phoneNumber = String(phoneNumber).replace(/[^0-9]/g, '')
+
+    if (phoneNumber.length < 10) {
+      return res.status(400).json({ error: 'Enter a valid phone number' })
     }
 
-    await saveSession(userId, {
-      paired: false,
-      authorized: false,
-      unpairAt: Date.now()
-    })
+    console.log('Requesting real pairing code for:', phoneNumber)
 
-    res.json({
+    const code = await requestPairingCode(phoneNumber)
+
+    if (!code) {
+      return res.status(500).json({ error: 'WhatsApp did not return a code' })
+    }
+
+    return res.json({
       success: true,
-      message: 'Unpaired. May’s access has been removed.'
+      phoneNumber,
+      code
     })
+
   } catch (err) {
-    console.error('Unpair error:', err)
-    res.status(400).json({ error: err.message })
+    console.error('Pairing error:', err)
+    return res.status(400).json({ error: err.message })
   }
 })
 
