@@ -11,11 +11,15 @@ app.use(express.json());
 app.use(express.static(path.join(__dirname, "public")));
 
 app.get("/", (req, res) => {
-  res.sendFile(path.join(__dirname, "public", "pairing.html"));
+  res.sendFile(path.join(__dirname, "public", "login.html"));
 });
 
 app.get("/login", (req, res) => {
   res.sendFile(path.join(__dirname, "public", "login.html"));
+});
+
+app.get("/pairing.html", (req, res) => {
+  res.sendFile(path.join(__dirname, "public", "pairing.html"));
 });
 
 app.get("/health", (req, res) => {
@@ -29,7 +33,7 @@ app.post("/login", (req, res) => {
     return res.json({ success: true });
   }
 
-  return res.status(401).json({ error: "Invalid login" });
+  return res.status(401).json({ error: "Invalid username or password" });
 });
 
 app.post("/pair", async (req, res) => {
