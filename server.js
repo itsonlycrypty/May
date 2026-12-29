@@ -18,6 +18,20 @@ app.get("/login", (req, res) => {
   res.sendFile(path.join(__dirname, "public", "login.html"));
 });
 
+app.get("/health", (req, res) => {
+  res.json({ status: "May is running" });
+});
+
+app.post("/login", (req, res) => {
+  const { username, password } = req.body;
+
+  if (username === "Crypty" && password === "may123") {
+    return res.json({ success: true });
+  }
+
+  return res.status(401).json({ error: "Invalid login" });
+});
+
 app.post("/pair", async (req, res) => {
   try {
     let number = req.body.number;
@@ -39,10 +53,6 @@ app.post("/pair", async (req, res) => {
     console.error("Pair error:", err);
     return res.status(500).json({ error: err.message });
   }
-});
-
-app.get("/health", (req, res) => {
-  res.json({ status: "May is running" });
 });
 
 app.listen(PORT, () => {
